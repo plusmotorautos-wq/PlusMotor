@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {simulatePurchase} from '../../src/domain/purchase-simulator.mjs';
 import './style.css';
@@ -13,7 +13,19 @@ const initial:Input={purchasePrice:'',expectedSalePrice:'',preparationCost:'0',t
 type Draft={name:string;purchase:number;sale:number;profit:number;limit:number;date:string};
 type Observation={brand:string;model:string;year:string;km:string;price:string;location:string;source:string};
 const emptyObservation:Observation={brand:'',model:'',year:'',km:'',price:'',location:'',source:''};
+type InstallEvent=Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
 function App(){
+ const [installEvent,setInstallEvent]=useState<InstallEvent|null>(null);
+ const [installed,setInstalled]=useState(()=>window.matchMedia('(display-mode: standalone)').matches);
+ const [installHelp,setInstallHelp]=useState(false);
+ useEffect(()=>{
+   const capture=(e:Event)=>{e.preventDefault();setInstallEvent(e as InstallEvent);};
+   const done=()=>{setInstalled(true);setInstallEvent(null);setInstallHelp(false);};
+   window.addEventListener('beforeinstallprompt',capture);window.addEventListener('appinstalled',done);
+   return()=>{window.removeEventListener('beforeinstallprompt',capture);window.removeEventListener('appinstalled',done);};
+ },[]);
+ async function installApp(){if(!installEvent){setInstallHelp(v=>!v);return;}try{await installEvent.prompt();const choice=await installEvent.userChoice;if(choice.outcome==='accepted')setInstalled(true);}catch{setInstallHelp(true);}finally{setInstallEvent(null);}}
+
  const [view,setView]=useState<View>('Escritorio');
  const [open,setOpen]=useState(false);
  const [input,setInput]=useState<Input>(initial);
@@ -32,8 +44,8 @@ function App(){
  function saveDraft(){if(!result||!confirmed||!vehicle.trim())return;setDrafts(d=>[...d,{name:vehicle.trim(),purchase:Number(input.purchasePrice),sale:Number(input.expectedSalePrice),profit:result!.profit,limit:result!.maximumPurchasePrice,date:new Date().toLocaleDateString('es-CL')}]);setMessage('Borrador agregado a esta sesión. No se guardó en la base de datos.');}
  function addObservation(e:React.FormEvent){e.preventDefault();try{const u=new URL(observation.source);if(!['https:','http:'].includes(u.protocol))throw Error();const year=Number(observation.year),km=Number(observation.km),price=Number(observation.price);if(!observation.brand.trim()||!observation.model.trim()||!observation.location.trim()||!Number.isInteger(year)||year<1950||year>new Date().getFullYear()+1||!Number.isSafeInteger(km)||km<0||!Number.isSafeInteger(price)||price<=0)throw Error();setObservations(x=>[...x,{...observation}]);setObservation(emptyObservation);setMessage('Observación manual añadida; precio publicado, no verificado.');}catch{setMessage('Revisa los datos y el enlace de origen.');}}
  const subtitle:Record<View,string>={'Escritorio':'Visión operativa del negocio','Simulador':'Evalúa el costo total antes de negociar','Radar':'Observaciones de mercado con procedencia','Inventario':'Vehículos propios y consignados','Compras':'Control de adquisiciones','Ventas':'Seguimiento comercial','Preparación':'Inspecciones y costos de puesta a punto','Finanzas':'Caja y capital invertido','Configuración':'Estado de las conexiones y seguridad'};
- return <div className="layout"><aside className={open?'sidebar open':'sidebar'}><div className="brand">Plus<span>Motor</span><small>CONTROL</small></div><div className="workspace"><span className="dot"/> PlusMotor · Temuco</div><nav aria-label="Módulos">{['GENERAL','INTELIGENCIA','OPERACIONES','GESTIÓN'].map(g=><div key={g} className="navgroup"><div className="navlabel">{g}</div>{nav.filter(n=>n.group===g).map(n=><button key={n.name} className={view===n.name?'selected':''} aria-current={view===n.name?'page':undefined} onClick={()=>change(n.name)}><span aria-hidden="true">{n.icon}</span>{n.name}</button>)}</div>)}</nav><div className="sidefoot">v0.2 · Vista preliminar</div></aside>
- <main><header><button className="mobile" aria-label="Abrir menú" aria-expanded={open} onClick={()=>setOpen(!open)}>☰</button><span className="crumb">PlusMotor / {view}</span><span className="preview">VISTA PRELIMINAR</span></header>
+ return <div className="layout"><aside className={open?'sidebar open':'sidebar'}><div className="brand"><img src="/icons/wordmark.svg" alt="PlusMotor"/><small>CONTROL</small></div><div className="workspace"><span className="dot"/> PlusMotor · Temuco</div><nav aria-label="Módulos">{['GENERAL','INTELIGENCIA','OPERACIONES','GESTIÓN'].map(g=><div key={g} className="navgroup"><div className="navlabel">{g}</div>{nav.filter(n=>n.group===g).map(n=><button key={n.name} className={view===n.name?'selected':''} aria-current={view===n.name?'page':undefined} onClick={()=>change(n.name)}><span aria-hidden="true">{n.icon}</span>{n.name}</button>)}</div>)}</nav><div className="sidefoot">v0.3 · Vista preliminar</div></aside>
+ <main><header><button className="mobile" aria-label="Abrir menú" aria-expanded={open} onClick={()=>setOpen(!open)}>☰</button><span className="crumb">PlusMotor / {view}</span>{!installed&&<button className="install" onClick={installApp}>Instalar app</button>}<span className="preview">VISTA PRELIMINAR</span></header>{installHelp&&<div className="install-help" role="status">En Chrome, abre ⋮ y selecciona Instalar aplicación o Añadir a pantalla de inicio. En Safari, abre Compartir y selecciona Añadir a pantalla de inicio. Si no aparece, inicia sesión en Vercel primero.</div>}
  <div className="content"><div className="heading"><div><p className="overline">GESTIÓN AUTOMOTRIZ</p><h1>{view}</h1><p>{subtitle[view]}</p></div>{view==='Escritorio'&&<button className="primary" onClick={()=>change('Simulador')}>+ Nueva simulación</button>}</div>
  <div className="notice" role="status"><strong>Modo de evaluación.</strong> No conectado a la base de datos. Los borradores son temporales y se pierden al recargar; no introduzcas datos personales ni información confidencial.</div>
  {view==='Escritorio'&&<><div className="metrics">{[['Capital invertido','—','Sin datos conectados'],['Vehículos en inventario','—','Sin datos conectados'],['Observaciones de esta sesión',String(observations.length),'No verificadas'],['Simulaciones de esta sesión',String(drafts.length),'Borradores temporales']].map(([a,b,c])=><article className="metric" key={a}><p>{a}</p><strong>{b}</strong><small>{c}</small></article>)}</div><div className="panels"><section className="panel"><div className="section-head"><h2>Inteligencia de compra</h2><span className="tag">PRIORIDAD 01</span></div><p>Calcula el precio máximo de adquisición con todos los gastos estimados.</p><button className="primary" onClick={()=>change('Simulador')}>Abrir simulador →</button></section><section className="panel"><h2>Radar de mercado</h2><p>Registra precios publicados con su enlace de origen. No equivalen a precios de cierre.</p><button className="secondary" onClick={()=>change('Radar')}>Registrar observación →</button></section></div><section className="panel"><h2>Actividad de esta sesión</h2>{drafts.length+observations.length===0?<div className="empty">Todavía no hay actividad registrada.</div>:<p>{drafts.length} simulaciones · {observations.length} observaciones de mercado.</p>}</section></>}
@@ -44,3 +56,6 @@ function App(){
  </div></main></div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
+
+// Network-only worker: no caching of protected HTML, API responses, tokens or business data.
+if(import.meta.env.PROD && 'serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{}));}
