@@ -1,0 +1,5 @@
+# PlusMotor Control v0.2 — interfaz preliminar
+
+Aplicación React/Vite en control/, compilada a dist/ desde la raíz. El simulador importa el motor existente, sin duplicarlo. Radar manual: observaciones de precio publicado con URL, sin validación de mercado. Borradores y observaciones solo en memoria de sesión, sin persistencia ni datos precargados. No es apta todavía para clientes reales ni información privada. Autenticación de aplicación, RLS y sincronización con Kaizen Autos están pendientes. No se modificó Supabase ni Personal Kaizen. Inventario, compras, preparación, ventas y finanzas son secciones planificadas, no flujos implementados.
+
+Desarrollo: npm install; npm run dev; npm test; npm run build. Las dependencias directas están fijadas; el lockfile debe generarse y validarse en un entorno con acceso al registro npm. No usar dev server en red pública. La web comercial mantiene su raíz web/ y no comparte esta interfaz. El despliegue de Control debe publicar únicamente dist/ y mantener la protección de acceso de Vercel hasta disponer de autenticación propia verificada.
