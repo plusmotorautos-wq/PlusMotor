@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useState,useRef} from 'react';
 import {PROMPT_VERSION,prompts,buildPrompt,validateReport,currentListings,reportQuality,platformFor,listingKey} from '../../src/domain/radar-intelligence.mjs';
 type Report=ReturnType<typeof validateReport>;
 const clp=(v:number)=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(v);
@@ -6,6 +6,7 @@ const labels:Record<string,string>={marca:'Marca',modelo:'Modelo',generacion:'Ge
 const empty={titulo:'',url:'',marca:'',modelo:'',anio:'',kilometraje:'',precio:'',ubicacion:''};
 export default function Radar({reports,saveReport}:{reports:Report[],saveReport:(idx:number,report:Report)=>Promise<void>}){
  const [task,setTask]=useState('PM-001'),[query,setQuery]=useState(''),[prompt,setPrompt]=useState(''),[raw,setRaw]=useState(''),[target,setTarget]=useState('new'),[accept,setAccept]=useState(false),[status,setStatus]=useState(''),[manual,setManual]=useState(empty);
+ const manualAttempt=useRef<{key:string;fecha:string}|null>(null);
  function generate(){try{setPrompt(buildPrompt(task,query));setStatus('Prompt generado. La búsqueda se ejecuta externamente; aquí no hay conexión de IA.');}catch(e){setStatus(String(e));}}
  async function copy(){try{await navigator.clipboard.writeText(prompt);setStatus('Prompt copiado.');}catch{setStatus('Selecciona y copia el texto manualmente.');}}
  async function add(report:Report){
@@ -20,9 +21,12 @@ export default function Radar({reports,saveReport}:{reports:Report[],saveReport:
  const [busy,setBusy]=useState(false);
  async function importReport(){if(busy)return;setBusy(true);try{if(!accept)throw Error('Revisa la identidad y la procedencia antes de importar');if(raw.length>150000)throw Error('Informe demasiado grande');await add(validateReport(JSON.parse(raw)));}catch(e){setStatus(String(e));}finally{setBusy(false);}}
  async function saveManual(e:React.FormEvent){e.preventDefault();if(busy)return;setBusy(true);try{
-  const fecha=new Date().toISOString(),canal=platformFor(manual.url);
+  const key=JSON.stringify([target,manual]);
+  if(manualAttempt.current?.key!==key)manualAttempt.current={key,fecha:new Date().toISOString()};
+  const fecha=manualAttempt.current.fecha,canal=platformFor(manual.url);
   const campos=['marca','modelo','anio','kilometraje','ubicacion'].filter(k=>manual[k as keyof typeof manual].trim()).map(k=>({campo:k,valor:['anio','kilometraje'].includes(k)?Number(manual[k as keyof typeof manual]):manual[k as keyof typeof manual],fuente:manual.url,fecha,evidencia:'declarado'}));
   await add(validateReport({version:PROMPT_VERSION,titulo:manual.titulo,campos,publicaciones:[{url:manual.url,canal,precio:manual.precio.trim()?Number(manual.precio):null,estado:'desconocido',fecha,condiciones:'desconocidas'}],cobertura:[]}));
+  manualAttempt.current=null;
  }catch(e){setStatus(String(e));}finally{setBusy(false);}}
  return <>
  <section className="panel"><h2>Investigación asistida · v{PROMPT_VERSION}</h2><p>Genera instrucciones para investigar una referencia en una IA externa. Usa solo una referencia autorizada; no introduzcas documentos privados ni datos de propietarios. No hay conexión automática.</p>
